@@ -1,0 +1,63 @@
+name: Build androidNativeSurfaceImgui
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform, build-tools and NDK 27
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install \
+            "platforms;android-37.2" \
+            "build-tools;37.0.0" \
+            "ndk;27.3.13750724"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          ls "$SDK_ROOT/ndk/27.3.13750724/build/cmake/android.toolchain.cmake"
+
+      - name: Configure (CMake + Ninja)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_static
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Verify artifacts
+        run: |
+          test -f build/libandroidNativeSurfaceImgui.so
+          test -f build/classes.dex
+          ls -lh build/libandroidNativeSurfaceImgui.so build/classes.dex
+          file build/libandroidNativeSurfaceImgui.so build/classes.dex
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: androidNativeSurfaceImgui-arm64-v8a
+          path: |
+            build/libandroidNativeSurfaceImgui.so
+            build/classes.dex
+          if-no-files-found: error
