@@ -13,19 +13,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install platform, build-tools and NDK 27
         run: |
           yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install \
-            "platforms;android-37.2" \
+          # 显式指定完整的 sdkmanager 路径，确保环境正确
+          SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          # 安装 NDK 27 和平台包。platform 版本号可根据需要调整，例如 android-37.1
+          "$SDKMANAGER" --install \
+            "platforms;android-37.1" \
             "build-tools;37.0.0" \
             "ndk;27.3.13750724"
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
