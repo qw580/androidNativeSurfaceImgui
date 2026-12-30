@@ -13,29 +13,38 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Install platform, build-tools and NDK 27
+      - name: Detect Android SDK and NDK
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          # 显式指定完整的 sdkmanager 路径，确保环境正确
-          SDKMANAGER="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          # 安装 NDK 27 和平台包。platform 版本号可根据需要调整，例如 android-37.1
-          "$SDKMANAGER" --install \
-            "platforms;android-37.1" \
-            "build-tools;37.0.0" \
-            "ndk;27.3.13750724"
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT" ]; then
+            SDK_ROOT="/usr/local/lib/android/sdk"
+          fi
+          echo "SDK_ROOT=$SDK_ROOT"
+          ls "$SDK_ROOT/platforms" || true
+          ls "$SDK_ROOT/build-tools" || true
+          ls "$SDK_ROOT/ndk" || true
+
+          NDK_DIR="$(ls -d "$SDK_ROOT"/ndk/* 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018"
+            NDK_DIR="$(ls -d "$SDK_ROOT"/ndk/* | sort -V | tail -n 1)"
+          fi
+
+          if [ -z "$(ls -A "$SDK_ROOT/platforms" 2>/dev/null)" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0"
+          fi
+
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.3.13750724" >> "$GITHUB_ENV"
-          ls "$SDK_ROOT/ndk/27.3.13750724/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "Selected NDK: $NDK_DIR"
 
       - name: Configure (CMake + Ninja)
         run: |
